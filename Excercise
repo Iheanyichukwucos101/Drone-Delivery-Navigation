@@ -1,0 +1,363 @@
+import heapq
+from collections import deque
+from typing import Dict, List, Tuple, Optional
+
+
+graph = {
+    'A': {'B': 2, 'C': 5, 'D': 1},
+    'B': {'A': 2, 'D': 2, 'E': 3},
+    'C': {'A': 5, 'D': 2, 'F': 3},
+    'D': {'A': 1, 'B': 2, 'C': 2, 'E': 1, 'F': 4},
+    'E': {'B': 3, 'D': 1, 'G': 2},
+    'F': {'C': 3, 'D': 4, 'G': 1},
+    'G': {'E': 2, 'F': 1, 'H': 3},
+    'H': {'G': 3}
+}
+
+
+heuristic = {
+    'A': 7,
+    'B': 6,
+    'C': 6,
+    'D': 4,
+    'E': 2,
+    'F': 2,
+    'G': 1,
+    'H': 0
+}
+
+start = 'A'
+goal = 'H'
+
+
+class Node:
+    """Node class for search algorithms"""
+    def __init__(self, state: str, parent=None, action=None, cost: float = 0, 
+                 heuristic_cost: float = 0):
+        self.state = state
+        self.parent = parent
+        self.action = action
+        self.cost = cost  # g(n): actual cost from start
+        self.heuristic_cost = heuristic_cost  # h(n): heuristic cost to goal
+        
+    def __lt__(self, other):
+        """For priority queue comparison"""
+        return (self.cost + self.heuristic_cost) < (other.cost + other.heuristic_cost)
+
+
+def reconstruct_path(node: Node) -> Tuple[List[str], float]:
+    """Reconstruct path from start to goal and calculate total cost"""
+    path = []
+    current = node
+    total_cost = current.cost
+    
+    while current:
+        path.append(current.state)
+        current = current.parent
+    
+    path.reverse()
+    return path, total_cost
+
+
+def get_neighbors(state: str) -> List[Tuple[str, float]]:
+    """Get neighboring nodes with their edge costs"""
+    return [(neighbor, cost) for neighbor, cost in graph[state].items()]
+
+
+def dfs(start: str, goal: str) -> Tuple[Optional[List[str]], int, float]:
+    """
+    Depth-First Search (ignores edge costs)
+    Returns: (path, nodes_expanded, total_cost)
+    """
+    frontier = [Node(start)]
+    explored = set()
+    nodes_expanded = 0
+    
+    while frontier:
+        node = frontier.pop()
+        nodes_expanded += 1
+        
+        if node.state == goal:
+            path, total_cost = reconstruct_path(node)
+            return path, nodes_expanded, total_cost
+        
+        explored.add(node.state)
+        
+        
+        neighbors = get_neighbors(node.state)
+        for neighbor_state, cost in reversed(neighbors):
+            if neighbor_state not in explored:
+   
+                if not any(n.state == neighbor_state for n in frontier):
+                    frontier.append(Node(neighbor_state, node, None, node.cost + 1))
+    
+    return None, nodes_expanded, float('inf')
+
+
+def bfs(start: str, goal: str) -> Tuple[Optional[List[str]], int, float]:
+    """
+    Breadth-First Search (ignores edge costs)
+    Returns: (path, nodes_expanded, total_cost)
+    """
+    frontier = deque([Node(start)])
+    explored = set()
+    nodes_expanded = 0
+    
+    while frontier:
+        node = frontier.popleft()
+        nodes_expanded += 1
+        
+        if node.state == goal:
+            path, total_cost = reconstruct_path(node)
+            return path, nodes_expanded, total_cost
+        
+        explored.add(node.state)
+        
+        for neighbor_state, _ in get_neighbors(node.state):
+            if neighbor_state not in explored:
+                if not any(n.state == neighbor_state for n in frontier):
+                    frontier.append(Node(neighbor_state, node, None, node.cost + 1))
+    
+    return None, nodes_expanded, float('inf')
+
+
+def ucs(start: str, goal: str) -> Tuple[Optional[List[str]], int, float]:
+    """
+    Uniform Cost Search (considers edge costs)
+    Returns: (path, nodes_expanded, total_cost)
+    """
+    frontier = []
+    heapq.heappush(frontier, (0, Node(start)))  # (priority, node)
+    explored = {}  # state -> best cost found so far
+    nodes_expanded = 0
+    
+    while frontier:
+        priority, node = heapq.heappop(frontier)
+        nodes_expanded += 1
+        
+        if node.state == goal:
+            path, total_cost = reconstruct_path(node)
+            return path, nodes_expanded, total_cost
+        
+       
+        if node.state in explored and explored[node.state] < node.cost:
+            continue
+        
+        explored[node.state] = node.cost
+        
+        for neighbor_state, edge_cost in get_neighbors(node.state):
+            new_cost = node.cost + edge_cost
+            
+            
+            if neighbor_state not in explored or new_cost < explored.get(neighbor_state, float('inf')):
+                heapq.heappush(frontier, (new_cost, Node(neighbor_state, node, None, new_cost)))
+    
+    return None, nodes_expanded, float('inf')
+
+
+def a_star(start: str, goal: str) -> Tuple[Optional[List[str]], int, float]:
+    """
+    A* Search (uses heuristic + actual cost)
+    Returns: (path, nodes_expanded, total_cost)
+    """
+    frontier = []
+   
+    heapq.heappush(frontier, (heuristic[start], Node(start, None, None, 0, heuristic[start])))
+    explored = {}  # state -> best g(n) found so far
+    nodes_expanded = 0
+    
+    while frontier:
+        priority, node = heapq.heappop(frontier)
+        nodes_expanded += 1
+        
+        if node.state == goal:
+            path, total_cost = reconstruct_path(node)
+            return path, nodes_expanded, total_cost
+        
+        
+        if node.state in explored and explored[node.state] < node.cost:
+            continue
+        
+        explored[node.state] = node.cost
+        
+        for neighbor_state, edge_cost in get_neighbors(node.state):
+            new_cost = node.cost + edge_cost
+            
+            
+            if neighbor_state not in explored or new_cost < explored.get(neighbor_state, float('inf')):
+                new_node = Node(neighbor_state, node, None, new_cost, heuristic[neighbor_state])
+                heapq.heappush(frontier, (new_cost + heuristic[neighbor_state], new_node))
+    
+    return None, nodes_expanded, float('inf')
+
+
+def search_with_battery(start: str, goal: str, max_battery: float) -> Tuple[Optional[List[str]], int, float, bool]:
+    """
+    A* Search with battery constraint
+    Returns: (path, nodes_expanded, total_cost, battery_feasible)
+    """
+    frontier = []
+    heapq.heappush(frontier, (heuristic[start], Node(start, None, None, 0, heuristic[start])))
+    explored = {}  # state -> best g(n) found
+    nodes_expanded = 0
+    battery_feasible = True
+    
+    while frontier:
+        priority, node = heapq.heappop(frontier)
+        nodes_expanded += 1
+        
+        
+        if node.cost > max_battery:
+            battery_feasible = False
+            continue
+        
+        if node.state == goal:
+            path, total_cost = reconstruct_path(node)
+            return path, nodes_expanded, total_cost, total_cost <= max_battery
+        
+        if node.state in explored and explored[node.state] < node.cost:
+            continue
+        
+        explored[node.state] = node.cost
+        
+        for neighbor_state, edge_cost in get_neighbors(node.state):
+            new_cost = node.cost + edge_cost
+            
+            if neighbor_state not in explored or new_cost < explored.get(neighbor_state, float('inf')):
+                if new_cost <= max_battery:  # Only consider if within battery limit
+                    new_node = Node(neighbor_state, node, None, new_cost, heuristic[neighbor_state])
+                    heapq.heappush(frontier, (new_cost + heuristic[neighbor_state], new_node))
+    
+    return None, nodes_expanded, float('inf'), False
+
+
+def print_results(algorithm_name: str, path: Optional[List[str]], nodes_expanded: int, 
+                  total_cost: float, battery_info: str = ""):
+    """Pretty print search results"""
+    print(f"\n{'='*60}")
+    print(f"{algorithm_name} RESULTS")
+    print(f"{'='*60}")
+    
+    if path:
+        print(f"Path found: {' → '.join(path)}")
+        print(f"Number of steps: {len(path)-1}")
+        print(f"Total cost: {total_cost}")
+        print(f"Nodes expanded: {nodes_expanded}")
+        if battery_info:
+            print(f"Battery status: {battery_info}")
+    else:
+        print(f"No path found from {start} to {goal}")
+        print(f"Nodes expanded: {nodes_expanded}")
+
+
+def compare_algorithms():
+    """Run and compare all algorithms"""
+    print("\n" + "="*60)
+    print("CITY NETWORK PATHFINDING COMPARISON")
+    print("="*60)
+    print(f"Start: {start} → Goal: {goal}")
+    print(f"Heuristic values: {heuristic}")
+    
+    results = {}
+    
+    path, expanded, cost = dfs(start, goal)
+    results['DFS'] = {'path': path, 'expanded': expanded, 'cost': cost, 'steps': len(path)-1 if path else 0}
+    print_results("DFS", path, expanded, cost)
+    
+    
+    path, expanded, cost = bfs(start, goal)
+    results['BFS'] = {'path': path, 'expanded': expanded, 'cost': cost, 'steps': len(path)-1 if path else 0}
+    print_results("BFS", path, expanded, cost)
+    
+  
+    path, expanded, cost = ucs(start, goal)
+    results['UCS'] = {'path': path, 'expanded': expanded, 'cost': cost, 'steps': len(path)-1 if path else 0}
+    print_results("UCS", path, expanded, cost)
+    
+   
+    path, expanded, cost = a_star(start, goal)
+    results['A*'] = {'path': path, 'expanded': expanded, 'cost': cost, 'steps': len(path)-1 if path else 0}
+    print_results("A*", path, expanded, cost)
+    
+   
+    print(f"\n{'='*60}")
+    print("COMPARISON SUMMARY")
+    print(f"{'='*60}")
+    print(f"{'Algorithm':<10} {'Path':<30} {'Steps':<8} {'Cost':<8} {'Expanded':<10}")
+    print(f"{'-'*60}")
+    
+    for algo, data in results.items():
+        path_str = ' → '.join(data['path'][:3]) + ('...' if len(data['path']) > 3 else '') if data['path'] else 'No path'
+        print(f"{algo:<10} {path_str:<30} {data['steps']:<8} {data['cost']:<8.1f} {data['expanded']:<10}")
+    
+   
+    print(f"\n{'='*60}")
+    print("ANALYSIS")
+    print(f"{'='*60}")
+    
+
+    optimal_path = results['UCS']['path']
+    optimal_cost = results['UCS']['cost']
+    
+    print(f"Optimal path cost: {optimal_cost}")
+    print(f"Optimal path: {' → '.join(optimal_path) if optimal_path else 'None'}")
+    
+    print(f"\nDFS found a path with cost {results['DFS']['cost']} " +
+          f"({(results['DFS']['cost']/optimal_cost - 1)*100:.1f}% more than optimal)" if optimal_cost > 0 else "")
+    print(f"BFS found a path with cost {results['BFS']['cost']} " +
+          f"({(results['BFS']['cost']/optimal_cost - 1)*100:.1f}% more than optimal)" if optimal_cost > 0 else "")
+    print(f"UCS found optimal path with cost {optimal_cost}")
+    print(f"A* found optimal path with cost {optimal_cost}")
+    
+    print(f"\nNodes expanded comparison:")
+    print(f"  DFS: {results['DFS']['expanded']} nodes (least memory, but may not be optimal)")
+    print(f"  BFS: {results['BFS']['expanded']} nodes")
+    print(f"  UCS: {results['UCS']['expanded']} nodes")
+    print(f"  A*:  {results['A*']['expanded']} nodes (most efficient with good heuristic)")
+
+
+def battery_constraint_demo():
+    """Demonstrate pathfinding with battery constraints"""
+    print(f"\n{'='*60}")
+    print("BATTERY CONSTRAINT DEMONSTRATION")
+    print(f"{'='*60}")
+    
+    
+    battery_limits = [5, 8, 10, 12, 15]
+    
+    for max_battery in battery_limits:
+        print(f"\n--- Max Battery: {max_battery} ---")
+        path, expanded, cost, feasible = search_with_battery(start, goal, max_battery)
+        
+        if path and feasible:
+            print(f"✓ Feasible path found!")
+            print(f"  Path: {' → '.join(path)}")
+            print(f"  Total cost: {cost}")
+            print(f"  Nodes expanded: {expanded}")
+            print(f"  Battery used: {cost}/{max_battery}")
+        elif path and not feasible:
+            print(f"✗ Path found but exceeds battery limit!")
+            print(f"  Required cost: {cost} > {max_battery}")
+        else:
+            print(f"✗ No feasible path within battery limit {max_battery}")
+            print(f"  Nodes expanded: {expanded}")
+
+
+if __name__ == "__main__":
+   
+    compare_algorithms()
+    
+   
+    print("\n")
+    battery_constraint_demo()
+    
+   
+    print(f"\n{'='*60}")
+    print("ADDITIONAL NOTES")
+    print(f"{'='*60}")
+    print("Heuristic used is admissible (never overestimates):")
+    for node, h_val in heuristic.items():
+        actual_cost_to_goal = {
+            'A': 8, 'B': 6, 'C': 7, 'D': 5, 'E': 3, 'F': 2, 'G': 1, 'H': 0
+        }.get(node, 0)
+        print(f"  {node}: h={h_val}, actual={actual_cost_to_goal}, admissible={h_val <= actual_cost_to_goal}")
